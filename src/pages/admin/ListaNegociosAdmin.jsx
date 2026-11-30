@@ -1,282 +1,519 @@
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "../../context/AuthContext";
 import {
-    FaUsers, FaUserCheck, FaUserSlash, FaUserShield, FaEye,
-    FaUndo, FaSearch, FaUserTie, FaChevronLeft, FaChevronRight,
+    FaStore,
+    FaTags,
+    FaPlusCircle,
+    FaUndo,
+    FaEye,
+    FaBoxOpen,
+    FaSearch,
+    FaEdit,
+    FaTrash,
+    FaListAlt
 } from "react-icons/fa";
 
-import "../../styles/ListaUsuariosAdmin.css";
+import ModalCategorias from "../../components/negocio/ModalCategorias";
+import "../../styles/ListaNegociosAdmin.css";
+import { obtenerNegocios, obtenerNegocioPorId } from "../../api/negocioApi";
+import { obtenerCategorias, eliminarCategoria } from "../../api/categoriaApi";
 
-import { obtenerPerfiles, obtenerPerfilPorId } from "../../api/perfilApi";
-import { obtenerRoles, cambiarRolUsuario } from "../../api/rolApi";
-
-export default function ListaUsuariosAdmin() {
-    const { rol: rolLogueado } = useAuth();
-    const esSuperAdmin = rolLogueado === "SUPER_ADMIN";
-
-    const [usuarios, setUsuarios] = useState([]);
-    const [roles, setRoles] = useState([]);
-    const [rolesSeleccionados, setRolesSeleccionados] = useState({});
+function ListaNegociosAdmin() {
+    const [negocios, setNegocios] = useState([]);
+    const [listaCategoriasGenerales, setListaCategoriasGenerales] = useState([]);
     const [loading, setLoading] = useState(true);
-
-    const [estadoFiltro, setEstadoFiltro] = useState("todos");
-    const [rolFiltro, setRolFiltro] = useState("todos");
     const [busqueda, setBusqueda] = useState("");
+    const [negocioSeleccionado, setNegocioSeleccionado] = useState(null);
+    const [mostrarModal, setMostrarModal] = useState(false);
+    const [mostrarModalCategorias, setMostrarModalCategorias] = useState(false);
+    const [categoriaAEditar, setCategoriaAEditar] = useState(null);
+
+    const [vistaActual, setVistaActual] = useState("negocios");
+    const [busquedaCategorias, setBusquedaCategorias] = useState("");
+    const [categoriaPadreFiltro, setCategoriaPadreFiltro] = useState("todos");
 
     const [paginaActual, setPaginaActual] = useState(1);
-    const filasPorPagina = 8;
+    const elementosPorPagina = 5;
 
-    const [usuarioSeleccionado, setUsuarioSeleccionado] = useState(null);
-    const [mostrarModal, setMostrarModal] = useState(false);
+    const [paginaActualCategorias, setPaginaActualCategorias] = useState(1);
+    const elementosPorPaginaCategorias = 5;
 
     useEffect(() => {
-        cargarUsuarios();
-        cargarRoles();
+        void cargarDatosIniciales();
     }, []);
 
-    const cargarUsuarios = async () => {
+    const cargarDatosIniciales = async () => {
         try {
             setLoading(true);
-            const data = await obtenerPerfiles();
-            setUsuarios(data);
+            const [respuestaNegocios, respuestaCategorias] = await Promise.all([
+                obtenerNegocios(),
+                obtenerCategorias()
+            ]);
+
+            const negociosAprobados = respuestaNegocios.filter(
+                (negocio) => negocio.estado_negocio === "APROBADO"
+            );
+            setNegocios(negociosAprobados);
+            setListaCategoriasGenerales(respuestaCategorias || []);
         } catch (error) {
             console.error(error);
+            alert("No fue posible cargar la información de la administración.");
         } finally {
             setLoading(false);
         }
     };
 
-    const cargarRoles = async () => {
+    const recargarCategorias = async () => {
         try {
-            const data = await obtenerRoles();
-            setRoles(data);
+            const respuestaCategorias = await obtenerCategorias();
+            setListaCategoriasGenerales(respuestaCategorias || []);
         } catch (error) {
             console.error(error);
         }
     };
 
-    const nombreCompleto = (usuario) => {
-        return [usuario.primer_nombre, usuario.segundo_nombre, usuario.primer_apellido, usuario.segundo_apellido]
+    const nombrePropietario = (perfil) => {
+        if (!perfil) return "No disponible";
+        return [
+            perfil.primer_nombre,
+            perfil.segundo_nombre,
+            perfil.primer_apellido,
+            perfil.segundo_apellido,
+        ]
             .filter(Boolean)
             .join(" ");
     };
 
-    const usuariosFiltrados = useMemo(() => {
-        return usuarios.filter((usuario) => {
-            const cumpleEstado = estadoFiltro === "todos" || usuario.estado_usuario === estadoFiltro;
-            const cumpleRol = rolFiltro === "todos" || String(usuario.rol?.id_rol) === String(rolFiltro);
-            const textoBusqueda = busqueda.toLowerCase();
-            const nombre = nombreCompleto(usuario).toLowerCase();
-            const correo = (usuario.email || "").toLowerCase();
-            const cumpleBusqueda = textoBusqueda === "" || nombre.includes(textoBusqueda) || correo.includes(textoBusqueda);
-            return cumpleEstado && cumpleRol && cumpleBusqueda;
+    const negociosFiltrados = useMemo(() => {
+        return negocios.filter((negocio) => {
+            const textoBusqueda = busqueda.toLowerCase().trim();
+            const nombreNegocio = (negocio.nombre_negocio || "").toLowerCase();
+            const correoPropietario = (negocio.perfil?.correo || "").toLowerCase();
+            const nombreCompletoPropietario = nombrePropietario(negocio.perfil).toLowerCase();
+
+            return (
+                textoBusqueda === "" ||
+                nombreNegocio.includes(textoBusqueda) ||
+                correoPropietario.includes(textoBusqueda) ||
+                nombreCompletoPropietario.includes(textoBusqueda)
+            );
         });
-    }, [usuarios, estadoFiltro, rolFiltro, busqueda]);
+    }, [negocios, busqueda]);
+
+    const categoriasFiltradas = useMemo(() => {
+        return listaCategoriasGenerales.filter((cat) => {
+            const textoBusq = busquedaCategorias.toLowerCase().trim();
+            const nombreCat = (cat.nombre_categoria || "").toLowerCase();
+            const cumpleBusq = textoBusq === "" || nombreCat.includes(textoBusq);
+
+            let cumplePadre = true;
+            if (categoriaPadreFiltro === "ninguna") {
+                cumplePadre = !cat.id_categoria_padre;
+            } else if (categoriaPadreFiltro !== "todos") {
+                cumplePadre = String(cat.id_categoria_padre) === String(categoriaPadreFiltro) || 
+                            String(cat.id_categoria) === String(categoriaPadreFiltro);
+            }
+
+            return cumpleBusq && cumplePadre;
+        });
+    }, [listaCategoriasGenerales, busquedaCategorias, categoriaPadreFiltro]);
+
+    const totalPaginas = Math.ceil(negociosFiltrados.length / elementosPorPagina) || 1;
+    const negociosPaginados = useMemo(() => {
+        const inicio = (paginaActual - 1) * elementosPorPagina;
+        return negociosFiltrados.slice(inicio, inicio + elementosPorPagina);
+    }, [negociosFiltrados, paginaActual]);
+
+    const totalPaginasCategorias = Math.ceil(categoriasFiltradas.length / elementosPorPaginaCategorias) || 1;
+    const categoriasPaginadas = useMemo(() => {
+        const inicio = (paginaActualCategorias - 1) * elementosPorPaginaCategorias;
+        return categoriasFiltradas.slice(inicio, inicio + elementosPorPaginaCategorias);
+    }, [categoriasFiltradas, paginaActualCategorias]);
 
     useEffect(() => {
         setPaginaActual(1);
-    }, [estadoFiltro, rolFiltro, busqueda]);
+    }, [busqueda]);
 
-    const totalPaginas = Math.ceil(usuariosFiltrados.length / filasPorPagina) || 1;
+    useEffect(() => {
+        setPaginaActualCategorias(1);
+    }, [busquedaCategorias, categoriaPadreFiltro]);
 
-    const usuariosPaginados = useMemo(() => {
-        const inicio = (paginaActual - 1) * filasPorPagina;
-        return usuariosFiltrados.slice(inicio, inicio + filasPorPagina);
-    }, [usuariosFiltrados, paginaActual, filasPorPagina]);
+    const totalNegocios = negociosFiltrados.length;
+    const totalCategorias = listaCategoriasGenerales.length;
 
-    const totalClientes = usuariosFiltrados.filter((u) => u.rol?.nombre_rol === "CLIENTE").length;
-    const totalVendedores = usuariosFiltrados.filter((u) => u.rol?.nombre_rol === "VENDEDOR").length;
-    const totalAdministradores = usuariosFiltrados.filter((u) => u.rol?.nombre_rol === "ADMINISTRADOR").length;
-    const totalActivos = usuariosFiltrados.filter((u) => u.estado_usuario === "ACTIVO").length;
-    const totalInactivos = usuariosFiltrados.filter((u) => u.estado_usuario === "INACTIVO").length;
+    const totalProductos = useMemo(() => {
+        return negocios.reduce(
+            (total, negocio) => total + (negocio.productos?.length || 0),
+            0
+        );
+    }, [negocios]);
 
-    const verDetalles = async (id) => {
+    const limpiarFiltros = () => setBusqueda("");
+    const limpiarFiltrosCategorias = () => {
+        setBusquedaCategorias("");
+        setCategoriaPadreFiltro("todos");
+    };
+
+    const verNegocio = async (id) => {
         try {
-            const data = await obtenerPerfilPorId(id);
-            setUsuarioSeleccionado(data);
+            const negocio = await obtenerNegocioPorId(id);
+            setNegocioSeleccionado(negocio);
             setMostrarModal(true);
         } catch (error) {
             console.error(error);
-            alert("No fue posible obtener la información del usuario.");
-        }
-    };
-
-    const cambiarRol = async (usuario) => {
-        if (!esSuperAdmin) return;
-        const id_rol = rolesSeleccionados[usuario.id_perfil] ?? usuario.rol?.id_rol;
-
-        if (!id_rol) return alert("No hay un rol válido para asignar.");
-        if (id_rol === usuario.rol?.id_rol) return alert("El usuario ya tiene este rol asignado.");
-
-        try {
-            await cambiarRolUsuario({ id_perfil: usuario.id_perfil, id_rol });
-            alert("Rol actualizado correctamente.");
-            const nuevosRoles = { ...rolesSeleccionados };
-            delete nuevosRoles[usuario.id_perfil];
-            setRolesSeleccionados(nuevosRoles);
-            cargarUsuarios();
-        } catch (error) {
-            console.error(error);
-            alert(error.response?.data?.mensaje || "No fue posible actualizar el rol.");
+            alert("No fue posible obtener el negocio.");
         }
     };
 
     const cerrarModal = () => {
         setMostrarModal(false);
-        setUsuarioSeleccionado(null);
+        setNegocioSeleccionado(null);
     };
 
-    const claseEstado = (estado) => estado === "ACTIVO" ? "status-active" : "status-inactive";
+    const abrirModalCrearCategoria = () => {
+        setCategoriaAEditar(null);
+        setMostrarModalCategorias(true);
+    };
 
-    const limpiarFiltros = () => {
-        setEstadoFiltro("todos");
-        setRolFiltro("todos");
-        setBusqueda("");
+    const abrirModalEditarCategoria = (cat) => {
+        setCategoriaAEditar(cat);
+        setMostrarModalCategorias(true);
+    };
+
+    const eliminarCatTabla = async (id) => {
+        const confirmar = window.confirm(
+            "¿Estás seguro de eliminar esta categoría?\n\n" +
+            "• Si NO tiene productos ni subcategorías, se eliminará .\n" +
+            "• Si YA tiene productos o subcategorías, se marcará como INACTIVA y desaparecerá del catálogo."
+        );
+
+        if (!confirmar) return;
+
+        try {
+            const respuesta = await eliminarCategoria(id);
+            alert(respuesta.mensaje);
+            await recargarCategorias();
+        } catch (error) {
+            console.error(error);
+            alert(error.response?.data?.mensaje || "No se pudo procesar la solicitud.");
+        }
     };
 
     return (
-        <div className="usuarios-admin-container">
-            <h1 className="view-title">Lista de Usuarios</h1>
+        <div className="negocios-admin-container">
+            <h1 className="view-title">
+                {vistaActual === "negocios" ? "Lista de Negocios" : "Lista de Categorías"}
+            </h1>
 
-            {/* ======== RESUMEN ======== */}
-            <div className="usuarios-summary">
-                <div className="summary-card"><FaUsers style={{ color: "#2196f3" }} /><span>Clientes<strong>{totalClientes}</strong></span></div>
-                <div className="summary-card"><FaUserTie style={{ color: "#9c27b0" }} /><span>Vendedores<strong>{totalVendedores}</strong></span></div>
-                <div className="summary-card"><FaUserShield style={{ color: "#ff9800" }} /><span>Administradores<strong>{totalAdministradores}</strong></span></div>
-                <div className="summary-card"><FaUserCheck style={{ color: "#4CAF50" }} /><span>Activos<strong>{totalActivos}</strong></span></div>
-                <div className="summary-card"><FaUserSlash style={{ color: "#F44336" }} /><span>Inactivos<strong>{totalInactivos}</strong></span></div>
-            </div>
-
-            {/* ======== FILTROS Y BÚSQUEDA ======== */}
-            <div className="action-bar">
-                <div className="search-group">
-                    <FaSearch />
-                    <input type="text" className="usuarios-input" placeholder="Buscar por nombre o correo..." value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+            <div className="negocios-summary">
+                <div className="summary-card">
+                    <FaStore />
+                    <span>Total Negocios <strong>{totalNegocios}</strong></span>
                 </div>
-                <div className="filter-group">
-                    <label>Rol:</label>
-                    <select className="usuarios-select" value={rolFiltro} onChange={(e) => setRolFiltro(e.target.value)}>
-                        <option value="todos">Todos</option>
-                        {roles.map((rol) => <option key={rol.id_rol} value={rol.id_rol}>{rol.nombre_rol}</option>)}
-                    </select>
-                    <label>Estado:</label>
-                    <select className="usuarios-select" value={estadoFiltro} onChange={(e) => setEstadoFiltro(e.target.value)}>
-                        <option value="todos">Todos</option>
-                        <option value="ACTIVO">Activos</option>
-                        <option value="INACTIVO">Inactivos</option>
-                    </select>
-                    <button className="btn-orange" onClick={limpiarFiltros}><FaUndo /> Limpiar</button>
+                <div className="summary-card">
+                    <FaTags style={{ color: "#2196F3" }} />
+                    <span>Categorías <strong>{totalCategorias}</strong></span>
+                </div>
+                <div className="summary-card">
+                    <FaBoxOpen style={{ color: "#4CAF50" }} />
+                    <span>Productos <strong>{totalProductos}</strong></span>
                 </div>
             </div>
 
-            {/* ======== TABLA ======== */}
-            <div className="table-container">
-                <table className="usuarios-table">
-                    <thead>
-                        <tr>
-                            <th>Usuario</th>
-                            <th>Correo</th>
-                            <th>Rol</th>
-                            <th>Estado</th>
-                            <th>Acciones</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {loading ? (
-                            <tr><td colSpan="5" className="sin-datos">Cargando usuarios...</td></tr>
-                        ) : usuariosPaginados.length === 0 ? (
-                            <tr><td colSpan="5" className="sin-datos">No se encontraron usuarios con esos filtros.</td></tr>
+            <div className="action-bar" style={{ flexDirection: "column", alignItems: "flex-start", gap: "15px" }}>
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", width: "100%", justifyContent: "space-between" }}>
+                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                        <button className="btn-orange" onClick={abrirModalCrearCategoria}>
+                            <FaPlusCircle /> Agregar Categorías
+                        </button>
+
+                        {vistaActual === "negocios" ? (
+                            <button
+                                className="btn-orange"
+                                onClick={() => setVistaActual("categorias")}
+                                style={{ backgroundColor: "#2196F3" }}
+                            >
+                                <FaTags /> Ver Lista de Categorías
+                            </button>
                         ) : (
-                            usuariosPaginados.map((usuario) => (
-                                <tr key={usuario.id_perfil}>
-                                    <td>{nombreCompleto(usuario)}</td>
-                                    <td>{usuario.email}</td>
-                                    <td>
-                                        {esSuperAdmin ? (
-                                            <select className="usuarios-select" value={rolesSeleccionados[usuario.id_perfil] ?? usuario.rol.id_rol} onChange={(e) => setRolesSeleccionados({ ...rolesSeleccionados, [usuario.id_perfil]: Number(e.target.value) })}>
-                                                {roles.map((rol) => <option key={rol.id_rol} value={rol.id_rol}>{rol.nombre_rol}</option>)}
-                                            </select>
-                                        ) : (
-                                            <span className="field-text">{usuario.rol?.nombre_rol || "Sin rol"}</span>
-                                        )}
-                                    </td>
-                                    <td>
-                                        <span className={`status-badge ${claseEstado(usuario.estado_usuario)}`}>{usuario.estado_usuario}</span>
-                                    </td>
-                                    <td>
-                                        <div className="action-buttons">
-                                            <button className="btn-icon view" title="Ver detalles" onClick={() => verDetalles(usuario.id_perfil)}><FaEye /></button>
-                                            {esSuperAdmin && (
-                                                <button className="btn-guardar" title="Guardar rol" onClick={() => cambiarRol(usuario)}>Guardar</button>
-                                            )}
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))
+                            <button
+                                className="btn-orange"
+                                onClick={() => setVistaActual("negocios")}
+                                style={{ backgroundColor: "#4CAF50" }}
+                            >
+                                <FaListAlt /> Ver Lista de Negocios
+                            </button>
                         )}
-                    </tbody>
-                </table>
+                    </div>
+                </div>
+
+                <div style={{ width: "100%", display: "flex", gap: "15px", flexWrap: "wrap", alignItems: "center" }}>
+                    {vistaActual === "negocios" ? (
+                        <>
+                            <div className="search-group" style={{ width: "100%", maxWidth: "400px" }}>
+                                <FaSearch />
+                                <input
+                                    type="text"
+                                    className="usuarios-input"
+                                    placeholder="Buscar por negocio, correo o propietario..."
+                                    value={busqueda}
+                                    onChange={(e) => setBusqueda(e.target.value)}
+                                />
+                            </div>
+                            <div className="filter-group">
+                                <button className="btn-orange" onClick={limpiarFiltros}>
+                                    <FaUndo /> Limpiar
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div className="search-group" style={{ width: "100%", maxWidth: "350px" }}>
+                                <FaSearch />
+                                <input
+                                    type="text"
+                                    className="usuarios-input"
+                                    placeholder="Buscar categoría por nombre..."
+                                    value={busquedaCategorias}
+                                    onChange={(e) => setBusquedaCategorias(e.target.value)}
+                                />
+                            </div>
+                            <div className="filter-group" style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                <select
+                                    className="usuarios-select"
+                                    value={categoriaPadreFiltro}
+                                    onChange={(e) => setCategoriaPadreFiltro(e.target.value)}
+                                >
+                                    <option value="todos">Todas las categorías padre</option>
+                                    <option value="ninguna">Sin categoría padre (Sólo principales)</option>
+                                    {listaCategoriasGenerales.map((cat) => {
+                                        const esHija = Boolean(cat.id_categoria_padre);
+                                        return (
+                                            <option key={cat.id_categoria} value={cat.id_categoria}>
+                                                {esHija ? `└─ ${cat.nombre_categoria}` : cat.nombre_categoria}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                <button className="btn-orange" onClick={limpiarFiltrosCategorias}>
+                                    <FaUndo /> Limpiar
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
             </div>
 
-            {/* ======== CONTROLES DE PAGINACIÓN ======== */}
-            {!loading && usuariosFiltrados.length > 0 && (
-                <div className="pagination-container" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "1rem", padding: "0.5rem 1rem" }}>
-                    <span className="pagination-info" style={{ fontSize: "0.9rem", color: "#666" }}>
-                        Mostrando del {(paginaActual - 1) * filasPorPagina + 1} al {Math.min(paginaActual * filasPorPagina, usuariosFiltrados.length)} de {usuariosFiltrados.length} usuarios
-                    </span>
-                    <div className="pagination-buttons" style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                        <button className="btn-orange" onClick={() => setPaginaActual((prev) => Math.max(prev - 1, 1))} disabled={paginaActual === 1} style={{ opacity: paginaActual === 1 ? 0.5 : 1, cursor: paginaActual === 1 ? "not-allowed" : "pointer" }}><FaChevronLeft /> Anterior</button>
-                        <span style={{ margin: "0 0.5rem", fontWeight: "bold" }}>Página {paginaActual} de {totalPaginas}</span>
-                        <button className="btn-orange" onClick={() => setPaginaActual((prev) => Math.min(prev + 1, totalPaginas))} disabled={paginaActual === totalPaginas} style={{ opacity: paginaActual === totalPaginas ? 0.5 : 1, cursor: paginaActual === totalPaginas ? "not-allowed" : "pointer" }}>Siguiente <FaChevronRight /></button>
-                    </div>
+            {vistaActual === "negocios" ? (
+                <div className="table-container">
+                    <table className="negocios-table">
+                        <thead>
+                            <tr>
+                                <th>Logo</th>
+                                <th>Negocio</th>
+                                <th>Propietario</th>
+                                <th>Información</th>
+                                <th>Productos</th>
+                                <th>Estado</th>
+                                <th>Detalles</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan="7" style={{ textAlign: "center", padding: "40px" }}>Cargando negocios...</td></tr>
+                            ) : negociosPaginados.length === 0 ? (
+                                <tr><td colSpan="7" className="sin-datos">No existen negocios con los filtros seleccionados.</td></tr>
+                            ) : (
+                                negociosPaginados.map((negocio) => (
+                                    <tr key={negocio.id_negocio}>
+                                        <td>
+                                            {negocio.logo ? (
+                                                <img src={negocio.logo} alt={negocio.nombre_negocio} className="logo-business" />
+                                            ) : (
+                                                <div className="logo-business logo-placeholder"><FaStore /></div>
+                                            )}
+                                        </td>
+                                        <td>
+                                            <strong>{negocio.nombre_negocio}</strong>
+                                            <br />
+                                            <small>{negocio.categoria?.nombre_categoria}</small>
+                                        </td>
+                                        <td>
+                                            <strong>{nombrePropietario(negocio.perfil)}</strong>
+                                            <br />
+                                            <small>{negocio.perfil?.correo}</small>
+                                        </td>
+                                        <td>
+                                            <strong>Descripción</strong>
+                                            <br />
+                                            <small>{negocio.descripcion_negocio || "Sin descripción"}</small>
+                                        </td>
+                                        <td>
+                                            <span className="product-badge">
+                                                <FaBoxOpen /> {negocio.productos?.length || 0} Productos
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span className={`status-badge ${negocio.estado_negocio === "APROBADO" ? "status-active" : "status-inactive"}`}>
+                                                {negocio.estado_negocio}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div className="action-buttons">
+                                                <button className="btn-icon view" title="Ver detalles" onClick={() => verNegocio(negocio.id_negocio)}>
+                                                    <FaEye />
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
+                <div className="table-container">
+                    <table className="negocios-table">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Nombre de Categoría</th>
+                                <th>Categoría Padre</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loading ? (
+                                <tr><td colSpan="5" style={{ textAlign: "center", padding: "40px" }}>Cargando categorías...</td></tr>
+                            ) : categoriasPaginadas.length === 0 ? (
+                                <tr><td colSpan="5" className="sin-datos">No existen categorías con los filtros seleccionados.</td></tr>
+                            ) : (
+                                categoriasPaginadas.map((cat) => {
+                                    const categoriaPadreObj = listaCategoriasGenerales.find(
+                                        (c) => c.id_categoria === cat.id_categoria_padre
+                                    );
+                                    return (
+                                        <tr key={cat.id_categoria}>
+                                            <td>{cat.id_categoria}</td>
+                                            <td>
+                                                <strong>{cat.nombre_categoria}</strong>
+                                                {cat.estado === "INACTIVO" && (
+                                                    <span className="badge-inactivo">INACTIVO</span>
+                                                )}
+                                            </td>
+                                            <td>
+                                                {categoriaPadreObj ? categoriaPadreObj.nombre_categoria : "Ninguna"}
+                                            </td>
+                                            <td>
+                                                <span className={`status-badge ${cat.estado === "INACTIVO" ? "status-inactive" : "status-active"}`}>
+                                                    {cat.estado || "ACTIVO"}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <div className="action-buttons" style={{ display: "flex", gap: "5px" }}>
+                                                    <button className="btn-icon edit" title="Editar categoría" onClick={() => abrirModalEditarCategoria(cat)}>
+                                                        <FaEdit />
+                                                    </button>
+                                                    <button className="btn-icon delete" title="Eliminar categoría" onClick={() => eliminarCatTabla(cat.id_categoria)}>
+                                                        <FaTrash />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
                 </div>
             )}
 
-            {/* ================= MODAL DETALLES ================= */}
-            {mostrarModal && usuarioSeleccionado && (
-                <div className="modal-overlay" onClick={cerrarModal}>
-                    <div className="modal-content" onClick={(e) => e.stopPropagation()}>
+            {vistaActual === "negocios" && !loading && negociosFiltrados.length > 0 && (
+                <div className="pagination-container" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", marginTop: "15px" }}>
+                    <button className="btn-orange" disabled={paginaActual === 1} onClick={() => setPaginaActual((prev) => Math.max(prev - 1, 1))}>Anterior</button>
+                    <span>Página {paginaActual} de {totalPaginas}</span>
+                    <button className="btn-orange" disabled={paginaActual === totalPaginas} onClick={() => setPaginaActual((prev) => Math.min(prev + 1, totalPaginas))}>Siguiente</button>
+                </div>
+            )}
+
+            {vistaActual === "categorias" && !loading && categoriasFiltradas.length > 0 && (
+                <div className="pagination-container" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: "10px", marginTop: "15px" }}>
+                    <button className="btn-orange" disabled={paginaActualCategorias === 1} onClick={() => setPaginaActualCategorias((prev) => Math.max(prev - 1, 1))}>Anterior</button>
+                    <span>Página {paginaActualCategorias} de {totalPaginasCategorias}</span>
+                    <button className="btn-orange" disabled={paginaActualCategorias === totalPaginasCategorias} onClick={() => setPaginaActualCategorias((prev) => Math.min(prev + 1, totalPaginasCategorias))}>Siguiente</button>
+                </div>
+            )}
+
+            {mostrarModal && negocioSeleccionado && (
+                <dialog
+                    open
+                    className="modal-overlay"
+                    aria-labelledby="titulo-detalles-negocio"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            cerrarModal();
+                        }
+                    }}
+                >
+                    <div className="modal-content">
                         <div className="modal-header">
-                            <h2>Detalles del Usuario</h2>
+                            <h2 id="titulo-detalles-negocio">Detalles del Negocio</h2>
                             <button className="modal-close" onClick={cerrarModal}>×</button>
                         </div>
                         <div className="modal-body">
                             <div className="detalle-item">
                                 <span className="detalle-label">Nombre</span>
-                                <span className="detalle-valor">{nombreCompleto(usuarioSeleccionado)}</span>
+                                <span className="detalle-valor">{negocioSeleccionado.nombre_negocio}</span>
                             </div>
                             <div className="detalle-item">
-                                <span className="detalle-label">Correo</span>
-                                <span className="detalle-valor">{usuarioSeleccionado.email}</span>
+                                <span className="detalle-label">Propietario</span>
+                                <span className="detalle-valor">
+                                    <strong>{nombrePropietario(negocioSeleccionado.perfil)}</strong>
+                                    <br />
+                                    <small>{negocioSeleccionado.perfil?.correo}</small>
+                                </span>
                             </div>
                             <div className="detalle-item">
-                                <span className="detalle-label">Rol</span>
-                                <span className="detalle-valor">{usuarioSeleccionado.rol?.nombre_rol}</span>
+                                <span className="detalle-label">Descripción</span>
+                                <span className="detalle-valor">{negocioSeleccionado.descripcion_negocio || "Sin descripción"}</span>
+                            </div>
+                            <div className="detalle-item">
+                                <span className="detalle-label">Teléfono</span>
+                                <span className="detalle-valor">{negocioSeleccionado.telefono_negocio || "No registrado"}</span>
                             </div>
                             <div className="detalle-item">
                                 <span className="detalle-label">Estado</span>
-                                <span className={`status-badge ${claseEstado(usuarioSeleccionado.estado_usuario)}`}>{usuarioSeleccionado.estado_usuario}</span>
-                            </div>
-                            
-                            {/* TIPO Y NÚMERO DE DOCUMENTO CORREGIDOS */}
-                            <div className="detalle-item">
-                                <span className="detalle-label">Tipo de documento</span>
-                                <span className="detalle-valor">
-                                    {usuarioSeleccionado.tipo_documento 
-                                        ? `${usuarioSeleccionado.tipo_documento.sigla} - ${usuarioSeleccionado.tipo_documento.nombre_documento}` 
-                                        : "No registrado"}
+                                <span className={`status-badge ${negocioSeleccionado.estado_negocio === "APROBADO" ? "status-active" : "status-inactive"}`}>
+                                    {negocioSeleccionado.estado_negocio}
                                 </span>
                             </div>
                             <div className="detalle-item">
-                                <span className="detalle-label">Número de documento</span>
-                                <span className="detalle-valor">
-                                    {usuarioSeleccionado.numero_documento || "No registrado"}
-                                </span>
+                                <span className="detalle-label">Puesto</span>
+                                <span className="detalle-valor">{negocioSeleccionado.puesto?.[0]?.numero_puesto || "Sin asignar"}</span>
+                            </div>
+                            <div className="detalle-item">
+                                <span className="detalle-label">Productos registrados</span>
+                                <span className="detalle-valor">{negocioSeleccionado.productos?.length || 0}</span>
                             </div>
                         </div>
+                        <div className="modal-footer">
+                            <button className="btn-orange" onClick={cerrarModal}>Cerrar</button>
+                        </div>
                     </div>
-                </div>
+                </dialog>
             )}
+
+            <ModalCategorias
+                abierto={mostrarModalCategorias}
+                categoriaAEditar={categoriaAEditar}
+                onClose={() => {
+                    setMostrarModalCategorias(false);
+                    setCategoriaAEditar(null);
+                    void recargarCategorias();
+                }}
+            />
         </div>
     );
 }
+
+export default ListaNegociosAdmin;
