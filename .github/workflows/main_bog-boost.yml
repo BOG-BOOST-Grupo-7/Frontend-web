@@ -28,11 +28,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
-          echo "Comprobando variables..."
-          node -e "console.log('URL configurada:', !!process.env.VITE_SUPABASE_URL)"
-          node -e "console.log('Clave configurada:', !!process.env.VITE_SUPABASE_ANON_KEY)"
           npm install
           npm run build --if-present
+          node -e "const fs=require('fs');const p=require('path');const d='dist/assets';const f=fs.readdirSync(d).filter(x=>x.endsWith('.js'));const ok=f.some(x=>fs.readFileSync(p.join(d,x),'utf8').includes(process.env.VITE_SUPABASE_URL));console.log('URL incluida en compilación:',ok)"
           npm run test --if-present
 
       - name: Upload artifact for deployment job
