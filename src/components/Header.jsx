@@ -378,7 +378,7 @@ function NavegacionPrincipal({
             <Link to="/admin/usuarios" onClick={cerrarMenus}>Usuarios</Link>
             <Link to="/admin/solicitudes" onClick={cerrarMenus}>Solicitudes</Link>
             <Link to="/admin/pqrs" onClick={cerrarMenus}>PQRS</Link>
-            <Link to="/ventas" onClick={cerrarMenus}>Reportes</Link>
+            <Link to="/admin/reportes" onClick={cerrarMenus}>Reportes</Link>
           </>
         ) : rol === "VENDEDOR" ? (
           <>
