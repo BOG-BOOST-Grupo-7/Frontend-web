@@ -39,6 +39,11 @@ jobs:
           name: node-app
           path: .
 
+      - name: Verify downloaded build
+        run: |
+          echo "Archivos JavaScript descargados:"
+          ls -lah dist/assets/*.js
+
   deploy:
     runs-on: ubuntu-latest
     needs: build
