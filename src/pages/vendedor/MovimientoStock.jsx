@@ -72,33 +72,49 @@ function AdminMovimientoStock() {
   // ==========================
   // Cargar Movimientos
   // ==========================
-const cargarMovimientos = async () => {
-  if (!id_negocio) return;
-  try {
-    setCargando(true);
-    const { data } = await listarMovimientos(id_negocio);
-    setMovimientos(Array.isArray(data) ? data : []);
-  } catch (error) {
-    console.error(error);
-    setMovimientos([]);
-    alert("No fue posible cargar los movimientos.");
-  } finally {
-    setCargando(false);
-  }
-};
+  const cargarMovimientos = async () => {
+    if (!id_negocio) return;
 
-const cargarProductosTabla = async () => {
-  try {
-    setCargandoProductos(true);
-    const data = await obtenerMisProductos();
-    setProductos(Array.isArray(data) ? data : []);
-  } catch (error) {
-    console.error("Error al cargar productos:", error);
-    setProductos([]);
-  } finally {
-    setCargandoProductos(false);
-  }
-};
+    try {
+      setCargando(true);
+
+      const { data } = await listarMovimientos(id_negocio);
+
+      setMovimientos(Array.isArray(data) ? data : []);
+
+      if (!Array.isArray(data)) {
+        console.error("La respuesta de movimientos no es un arreglo:", data);
+      }
+    } catch (error) {
+      console.error("Error al cargar movimientos:", error);
+      setMovimientos([]);
+      alert("No fue posible cargar los movimientos.");
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  // ==========================
+  // Cargar Productos (Tabla)
+  // ==========================
+  const cargarProductosTabla = async () => {
+    try {
+      setCargandoProductos(true);
+
+      const data = await obtenerMisProductos();
+
+      setProductos(Array.isArray(data) ? data : []);
+
+      if (!Array.isArray(data)) {
+        console.error("La respuesta de productos no es un arreglo:", data);
+      }
+    } catch (error) {
+      console.error("Error al cargar productos:", error);
+      setProductos([]);
+    } finally {
+      setCargandoProductos(false);
+    }
+  };
 
   useEffect(() => {
     if (id_negocio) {

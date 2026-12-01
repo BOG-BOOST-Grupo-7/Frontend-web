@@ -3,6 +3,22 @@ import { me } from "../api/auth";
 
 const AuthContext = createContext(null);
 
+const leerJSON = (clave) => {
+  try {
+    const valor = localStorage.getItem(clave);
+
+    if (!valor || valor === "undefined" || valor === "null") {
+      return null;
+    }
+
+    return JSON.parse(valor);
+  } catch (error) {
+    console.error(`Error leyendo ${clave} de localStorage:`, error);
+    localStorage.removeItem(clave);
+    return null;
+  }
+};
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [perfil, setPerfil] = useState(null);
@@ -10,17 +26,20 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    
-    const userStorage = localStorage.getItem("user");
-    const perfilStorage = localStorage.getItem("perfil");
+
+    const userStorage = leerJSON("user");
+    const perfilStorage = leerJSON("perfil");
     const rolStorage = localStorage.getItem("rol");
 
     if (userStorage && perfilStorage) {
-      setUser(JSON.parse(userStorage));
-      setPerfil(JSON.parse(perfilStorage));
-      setRol(rolStorage);
+      setUser(userStorage);
+      setPerfil(perfilStorage);
+      setRol(
+        rolStorage && rolStorage !== "undefined" && rolStorage !== "null"
+          ? rolStorage
+          : null
+      );
     }
-
     
     const restaurarSesion = async () => {
       try {
@@ -57,10 +76,9 @@ export function AuthProvider({ children }) {
     setPerfil(perfilData);
     setRol(rolNombre);
 
-    localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("perfil", JSON.stringify(perfilData));
-    localStorage.setItem("rol", rolNombre);
-
+    localStorage.setItem("user", JSON.stringify(userData ?? null));
+    localStorage.setItem("perfil", JSON.stringify(perfilData ?? null));
+    localStorage.setItem("rol", rolNombre ?? "");
     
     setTimeout(async () => {
       try {
