@@ -78,24 +78,41 @@ function Header() {
   const cargarNotificaciones = async () => {
     try {
       const data = await obtenerNotificaciones();
+
+      if (!Array.isArray(data)) {
+        console.error("Respuesta de notificaciones no válida:", data);
+        setPendientes(0);
+        return;
+      }
+
       setPendientes(data.filter(n => !n.estado_notificacion).length);
     } catch (error) {
-      console.error(error);
+      console.error("Error al cargar notificaciones:", error);
+      setPendientes(0);
     }
   };
 
   const cargarCategorias = async () => {
     try {
       const data = await obtenerCategorias();
-      
-      // Filtramos solo las categorías ACTIVAS
+
+      if (!Array.isArray(data)) {
+        console.error("Respuesta de categorías no válida:", data);
+        setCategorias([]);
+        return;
+      }
+
       const categoriasActivas = data.filter(
-        (cat) => cat.estado === "ACTIVO" || cat.estado === null || cat.estado === undefined
+        cat =>
+          cat.estado === "ACTIVO" ||
+          cat.estado === null ||
+          cat.estado === undefined
       );
-      
+
       setCategorias(categoriasActivas);
     } catch (error) {
-      console.error(error);
+      console.error("Error al cargar categorías:", error);
+      setCategorias([]);
     }
   };
 

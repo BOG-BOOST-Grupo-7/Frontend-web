@@ -26,10 +26,19 @@ function Notificaciones() {
     const cargarNotificaciones = async () => {
         try {
             setLoading(true);
+
             const data = await obtenerNotificaciones();
-            setNotificaciones(data);
+
+            if (Array.isArray(data)) {
+                setNotificaciones(data);
+            } else {
+                console.error("Respuesta de notificaciones no válida:", data);
+                setNotificaciones([]);
+            }
+
         } catch (error) {
-            console.error(error);
+            console.error("Error al cargar notificaciones:", error);
+            setNotificaciones([]);
         } finally {
             setLoading(false);
         }
