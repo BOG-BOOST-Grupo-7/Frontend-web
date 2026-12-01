@@ -29,7 +29,7 @@ jobs:
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_API_URL: ${{ secrets.VITE_API_URL }}
         run: |
-          npm install
+          npm ci --ignore-scripts
           npm run build --if-present
           npm run test --if-present
 
@@ -53,7 +53,7 @@ jobs:
           name: node-app
       
       - name: Login to Azure
-        uses: azure/login@v2
+        uses: azure/login@7184910d9eb2b1c5e48f7073824a90609bb9b6d6
         with:
           client-id: ${{ secrets.AZUREAPPSERVICE_CLIENTID_2FC8DAC2BEAD42498949EF10AD1B013E }}
           tenant-id: ${{ secrets.AZUREAPPSERVICE_TENANTID_89366B7CECC84BFAB277ACB228CEBB74 }}
@@ -61,7 +61,7 @@ jobs:
 
       - name: 'Deploy to Azure Web App'
         id: deploy-to-webapp
-        uses: azure/webapps-deploy@v3
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383
         with:
           app-name: 'bog-boost'
           slot-name: 'Production'
