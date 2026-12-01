@@ -24,20 +24,16 @@ jobs:
           node-version: '24.x'
 
       - name: npm install, build, and test
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
           npm install
           npm run build --if-present
-          node -e "const fs=require('fs');const p=require('path');const d='dist/assets';const f=fs.readdirSync(d).filter(x=>x.endsWith('.js'));const ok=f.some(x=>fs.readFileSync(p.join(d,x),'utf8').includes(process.env.VITE_SUPABASE_URL));console.log('URL incluida en compilación:',ok)"
           npm run test --if-present
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v4
         with:
           name: node-app
-          path: .
+          path: dist
 
   deploy:
     runs-on: ubuntu-latest
@@ -51,11 +47,6 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: node-app
-
-      - name: Verify downloaded build
-        run: |
-          echo "Archivos JavaScript descargados:"
-          ls -lah dist/assets/*.js
       
       - name: Login to Azure
         uses: azure/login@v2
